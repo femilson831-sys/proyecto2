@@ -140,23 +140,7 @@ class ProductoController extends Controller
 
                 $producto->save();
 
-                $codigoEscaneado = trim((string) ($datos['codigo_barras'] ?? ''));
-
-                $codigoBarra = $codigoEscaneado !== ''
-                    ? $codigoEscaneado
-                    : 'NAN-P-' . str_pad(
-                        (string) $producto->id,
-                        9,
-                        '0',
-                        STR_PAD_LEFT
-                    );
-
-                CodigoBarra::create([
-                    'producto_id' => $producto->id,
-                    'codigo' => $codigoBarra,
-                    'tipo' => 'nanos_producto',
-                    'es_principal' => 1,
-                ]);
+                $this->guardarCodigoProducto($producto, $datos);
 
                 ProductoPrecio::create([
                     'producto_id' => $producto->id,
@@ -172,6 +156,8 @@ class ProductoController extends Controller
             return redirect()
                 ->route('admin.productos.index')
                 ->with('success', 'Producto registrado correctamente.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (Throwable $e) {
             if ($rutaImagen) {
                 $this->eliminarImagen('productos', $rutaImagen);
@@ -268,41 +254,7 @@ class ProductoController extends Controller
                 $producto->update($datosProducto);
                 $producto->proveedores()->sync($datos['proveedores'] ?? []);
 
-                $codigoPrincipal = $producto
-                    ->codigoBarraPrincipal()
-                    ->first();
-
-                $codigoEscaneado = trim((string) ($datos['codigo_barras'] ?? ''));
-
-                if ($codigoEscaneado !== '') {
-                    if ($codigoPrincipal) {
-                        if ($codigoPrincipal->codigo !== $codigoEscaneado) {
-                            $codigoPrincipal->update([
-                                'codigo' => $codigoEscaneado,
-                                'tipo' => 'nanos_producto',
-                            ]);
-                        }
-                    } else {
-                        CodigoBarra::create([
-                            'producto_id' => $producto->id,
-                            'codigo' => $codigoEscaneado,
-                            'tipo' => 'nanos_producto',
-                            'es_principal' => 1,
-                        ]);
-                    }
-                } elseif (!$codigoPrincipal) {
-                    CodigoBarra::create([
-                        'producto_id' => $producto->id,
-                        'codigo' => 'NAN-P-' . str_pad(
-                            (string) $producto->id,
-                            9,
-                            '0',
-                            STR_PAD_LEFT
-                        ),
-                        'tipo' => 'nanos_producto',
-                        'es_principal' => 1,
-                    ]);
-                }
+                $this->guardarCodigoProducto($producto, $datos);
 
                 $precioActual = $producto
                     ->precioActual()
@@ -352,6 +304,8 @@ class ProductoController extends Controller
             return redirect()
                 ->route('admin.productos.show', $producto)
                 ->with('success', 'Producto actualizado correctamente.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (Throwable $e) {
             if ($imagenNueva) {
                 $this->eliminarImagen('productos', $imagenNueva);
@@ -432,6 +386,8 @@ class ProductoController extends Controller
             return redirect()
                 ->route('admin.productos.index')
                 ->with('success', 'Producto eliminado permanentemente.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 
@@ -525,6 +481,48 @@ class ProductoController extends Controller
         );
     }
 
+    /** Guarda un único código principal sin alterar los demás módulos del producto. */
+    private function guardarCodigoProducto(Producto $producto, array $datos): void
+    {
+        $modo = $datos['modo_codigo_barras'];
+        if ($modo === 'conservar') {
+            return;
+        }
+
+        $codigo = $modo === 'manual'
+            ? strtoupper(trim((string) ($datos['codigo_barras'] ?? '')))
+            : 'NAN-P-' . str_pad((string) $producto->id, 9, '0', STR_PAD_LEFT);
+
+        if ($codigo === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'codigo_barras' => 'Debes ingresar un código de barras.',
+            ]);
+        }
+
+        $actual = $producto->codigoBarraPrincipal()->first();
+        $existe = CodigoBarra::query()
+            ->where('codigo', $codigo)
+            ->when($actual, fn ($q) => $q->where('id', '<>', $actual->id))
+            ->exists();
+
+        if ($existe) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'codigo_barras' => 'El código ya está registrado en otro producto.',
+            ]);
+        }
+
+        if ($actual) {
+            $actual->update(['codigo' => $codigo, 'tipo' => 'nanos_producto']);
+        } else {
+            CodigoBarra::create([
+                'producto_id' => $producto->id,
+                'codigo' => $codigo,
+                'tipo' => 'nanos_producto',
+                'es_principal' => 1,
+            ]);
+        }
+    }
+
     private function validarProducto(Request $request, ?Producto $producto = null): array
     {
         $codigoPrincipalId = null;
@@ -564,7 +562,14 @@ class ProductoController extends Controller
 
         return $request->validate(
             [
+                'modo_codigo_barras' => [
+                    'required',
+                    Rule::in($producto ? ['conservar', 'automatico', 'manual'] : ['automatico', 'manual']),
+                ],
                 'codigo_barras' => [
+                    'required_if:modo_codigo_barras,manual',
+                    'regex:/^[A-Za-z0-9-]+$/',
+
                     'nullable',
                     'string',
                     'max:80',

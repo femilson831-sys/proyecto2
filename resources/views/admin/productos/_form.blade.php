@@ -12,6 +12,9 @@
         $editando ? optional($producto->codigoBarraPrincipal)->codigo : ''
     );
 
+    $modoCodigoActual = old('modo_codigo_barras', $editando && $codigoBarrasActual !== '' ? 'conservar' : 'automatico');
+    $codigoGuardado = $editando ? optional($producto->codigoBarraPrincipal)->codigo : '';
+
     $precioCompraActual = old(
         'precio_compra',
         $editando && $producto->precioActual ? $producto->precioActual->precio_compra : ''
@@ -1312,38 +1315,33 @@
 
         <div class="form-grid">
             <div class="form-group full">
-                <label for="codigo_barras">Código de barras del producto</label>
-                <div class="barcode-entry-row">
-                    <input
-                        type="text"
-                        id="codigo_barras"
-                        name="codigo_barras"
-                        class="form-control"
-                        value="{{ $codigoBarrasActual }}"
-                        maxlength="80"
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        placeholder="Haz clic aquí y escanea con lector USB o Bluetooth"
-                        aria-describedby="ayuda-codigo-barras"
-                    >
-                    <button type="button" class="barcode-scan-button" id="abrirScanner">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                            <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
-                            <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
-                            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
-                            <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
-                            <line x1="7" y1="12" x2="17" y2="12"/>
-                        </svg>
-                        Escanear con cámara
-                    </button>
+                <label for="modo_codigo_barras">Asignación del código de barras</label>
+                <select id="modo_codigo_barras" name="modo_codigo_barras" class="form-control">
+                    @if($editando && $codigoGuardado !== '')
+                        <option value="conservar" @selected($modoCodigoActual === 'conservar')>Conservar código actual ({{ $codigoGuardado }})</option>
+                    @endif
+                    <option value="automatico" @selected($modoCodigoActual === 'automatico')>Generar código interno NANOS automáticamente</option>
+                    <option value="manual" @selected($modoCodigoActual === 'manual')>Ingresar o escanear código de barras</option>
+                </select>
+                @error('modo_codigo_barras') <span class="field-error">{{ $message }}</span> @enderror
+                <div id="codigo-automatico-ayuda" class="product-help" style="margin-top:12px">
+                    @if($editando)
+                        Código interno previsto: NAN-P-{{ str_pad((string)$producto->id, 9, '0', STR_PAD_LEFT) }}
+                    @else
+                        Se generará un código único al guardar el producto.
+                    @endif
                 </div>
-                <span class="product-help" id="ayuda-codigo-barras">
-                    Un lector USB o Bluetooth configurado como teclado escribirá el código en este campo. Haz clic aquí antes de escanear. También puedes usar la cámara. Si lo dejas vacío, NANOS generará un código interno.
-                </span>
-                @error('codigo_barras')
-                    <span class="field-error">{{ $message }}</span>
-                @enderror
+                <div id="codigo-manual-panel" style="margin-top:12px">
+                    <label for="codigo_barras">Código de barras del producto</label>
+                    <div class="barcode-entry-row">
+                        <input type="text" id="codigo_barras" name="codigo_barras" class="form-control"
+                            value="{{ $codigoBarrasActual }}" maxlength="80" autocomplete="off" spellcheck="false"
+                            placeholder="Escribe o escanea el código" aria-describedby="ayuda-codigo-barras">
+                        <button type="button" class="barcode-scan-button" id="abrirScanner">Escanear con cámara</button>
+                    </div>
+                    <span class="product-help" id="ayuda-codigo-barras">También puedes utilizar un lector USB o Bluetooth.</span>
+                    @error('codigo_barras') <span class="field-error">{{ $message }}</span> @enderror
+                </div>
             </div>
         </div>
     </div>
@@ -1923,6 +1921,18 @@ document.addEventListener('DOMContentLoaded', function () {
     /* ============================================================
      * ESCÁNER DE CÓDIGO DE BARRAS
      * ============================================================ */
+    const modoCodigo = document.getElementById('modo_codigo_barras');
+    const manualPanel = document.getElementById('codigo-manual-panel');
+    const automaticoAyuda = document.getElementById('codigo-automatico-ayuda');
+    const inputCodigo = document.getElementById('codigo_barras');
+    function sincronizarModoCodigo() {
+        const manual = modoCodigo && modoCodigo.value === 'manual';
+        if (manualPanel) manualPanel.style.display = manual ? 'block' : 'none';
+        if (automaticoAyuda) automaticoAyuda.style.display = modoCodigo && modoCodigo.value === 'automatico' ? 'block' : 'none';
+        if (inputCodigo) { inputCodigo.disabled = !manual; inputCodigo.required = manual; }
+    }
+    if (modoCodigo) { modoCodigo.addEventListener('change', sincronizarModoCodigo); sincronizarModoCodigo(); }
+
     const abrirScanner = document.getElementById('abrirScanner');
     const cerrarScannerBtn = document.getElementById('cerrarScanner');
     const modal = document.getElementById('barcodeModal');

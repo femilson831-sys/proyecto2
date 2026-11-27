@@ -1136,6 +1136,7 @@
                                         >
                                             Ver
                                         </a>
+                                        <a href="{{ route('admin.productos.codigo-barra', $producto) }}" class="product-action" title="Imprimir etiqueta">Código ▥</a>
                                         <a
                                             href="{{ route('admin.productos.edit', $producto) }}"
                                             class="product-action"

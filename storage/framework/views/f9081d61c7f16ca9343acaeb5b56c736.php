@@ -1,0 +1,1 @@
+<?php /**PATH C:\xampp\htdocs\nanosminisuper20262.1\resources\views/pesaje/index.blade.php ENDPATH**/ ?>

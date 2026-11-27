@@ -75,6 +75,7 @@
     <div class="product-show-actions">
         <a href="{{ route('admin.productos.index') }}" class="btn-secondary">← Productos</a>
         <a href="{{ route('admin.productos.edit', $producto) }}" class="btn-primary">Editar producto</a>
+        <a href="{{ route('admin.productos.codigo-barra', $producto) }}" class="btn-primary" target="_blank" rel="noopener">▥ Ver / imprimir código</a>
     </div>
 </div>
 
@@ -132,6 +133,7 @@
                     @forelse ($producto->codigosBarras as $codigo)
                         <div class="product-barcode-item">
                             <code>{{ $codigo->codigo }}</code>
+                            <a href="{{ route('admin.productos.codigo-barra', $producto) }}?codigo={{ $codigo->id }}" target="_blank" rel="noopener" style="color:#ff707c;font-size:10px">Imprimir</a>
                             @if ($codigo->es_principal)
                                 <span class="product-primary-barcode">Principal</span>
                             @else
